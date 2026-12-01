@@ -447,7 +447,14 @@ function createCardElement(c) {
 // ===================================
 
 function render() {
-  document.getElementById("deckCount").textContent = deck.length;
+  <div>山札：<span id="deckCount">0</span>枚</div>
+
+<div>
+  手札捨て回数：
+  <span id="discardCount">0</span>回
+</div>
+
+<div>手札：<span id="handCount">0</span>枚</div>
   document.getElementById("handCount").textContent = hand.length;
 
 document.getElementById("discardCount").textContent =
