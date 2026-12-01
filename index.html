@@ -1,0 +1,977 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重ねてトランプ</title>
+
+<style>
+body {
+  background: #18212b;
+  color: white;
+  font-family: sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 18px;
+}
+
+h1 { color: #f5d77a; }
+
+.panel {
+  background: #293746;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 14px auto;
+  max-width: 850px;
+}
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px;
+  margin: 12px 0;
+  min-height: 105px;
+  align-items: center;
+}
+
+.card {
+  width: 65px;
+  height: 95px;
+  background: white;
+  color: #111;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px;
+  box-sizing: border-box;
+  font-size: 17px;
+  font-weight: bold;
+  cursor: pointer;
+  border: 3px solid transparent;
+  transition: .2s;
+  user-select: none;
+}
+
+.card.selected {
+  border-color: #ffca28;
+  transform: translateY(-5px);
+}
+
+.card.red { color: #e53935; }
+.card.black { color: #111; }
+
+.card.joker.red {
+  color: #e53935;
+  background: #fff0f0;
+}
+
+.card.joker.black {
+  color: #111;
+  background: #eeeeee;
+}
+
+.card small { font-size: 11px; }
+
+button {
+  padding: 12px 15px;
+  margin: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: #e8b94c;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #ffdb76;
+}
+
+button:disabled {
+  opacity: .3;
+  cursor: not-allowed;
+}
+
+.score {
+  color: #ffdc69;
+  font-size: 27px;
+  font-weight: bold;
+}
+
+.best {
+  color: #8ee6a2;
+  font-size: 21px;
+  font-weight: bold;
+}
+
+.info {
+  color: #cbd5df;
+  line-height: 1.8;
+}
+
+#message {
+  color: #ffdf79;
+  min-height: 45px;
+  font-weight: bold;
+  line-height: 1.7;
+}
+
+#history {
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 10px;
+  border-top: 1px solid #3f5165;
+  padding-top: 8px;
+  text-align: left;
+}
+
+.history-item {
+  color: #cbd5df;
+  padding: 4px;
+  border-bottom: 1px solid #3f5165;
+  font-size: 13px;
+}
+
+.peek {
+  color: #ff9c76;
+  font-weight: bold;
+  font-size: 19px;
+}
+
+.action-title {
+  color: #f5d77a;
+}
+
+button.action {
+  min-width: 190px;
+  margin: 7px;
+}
+
+@media(max-width:500px) {
+  body { padding: 7px; }
+  .card {
+    width: 56px;
+    height: 83px;
+    font-size: 14px;
+  }
+  button.action {
+    min-width: 135px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<h1>♠ 重ねてトランプ ♥</h1>
+<p class="info">カードを重ねて連鎖をつなぎ、最高得点を目指そう！</p>
+
+<div class="panel">
+  <div>山札：<span 
+<div>
+  手札捨て回数：
+  <span id="discardCount">0</span>回
+</div>
+id="deckCount">0</span>枚</div>
+  <div>手札：<span id="handCount">0</span>枚</div>
+  <div class="score">
+    合計得点：<span id="score">0.0000</span>
+  </div>
+  <div class="best">
+    最高得点：<span id="bestScore">0.0000</span>
+  </div>
+  <div id="message">新しいゲームを開始してください。</div>
+  <button onclick="newGame()">新しいゲーム</button>
+</div>
+
+<div class="panel">
+  <h2>場札</h2>
+  <div id="field" class="cards"></div>
+  <div id="fieldInfo" class="info">まだカードがありません。</div>
+  <div id="chainInfo" class="info">連鎖回数：0回</div>
+</div>
+
+<div class="panel">
+  <h2>あなたの手札</h2>
+  <div id="hand" class="cards"></div>
+  <div class="info">カードをクリックして選択してください。</div>
+</div>
+
+<div class="panel">
+  <h2 class="action-title">行動</h2>
+
+  <button class="action" id="stackBtn" onclick="stackCard()">
+    ① 場重ね
+  </button>
+
+  <button class="action" id="drawBtn" onclick="drawField()">
+    ② 場引き
+  </button>
+
+  <button class="action" id="doubleStackBtn" onclick="doubleStackCard()">
+   ③ 二重重ね
+</button>
+
+  <button class="action" id="discardBtn" onclick="discardCard()">
+    ④ 手札捨て
+  </button>
+
+  <button class="action" id="cutBtn" onclick="cutCard()">
+    ⑤ 手札切り出し
+  </button>
+
+  <button class="action" id="fieldDiscardBtn" onclick="discardPeek()">
+    ⑥ 場札捨て
+  </button>
+
+  <div class="info" style="margin-top:12px">
+    先読みしたカード：
+    <span id="peekInfo" class="peek">なし</span>
+  </div>
+
+  <button id="finishBtn" onclick="finishGame()">
+    ゲーム終了
+  </button>
+</div>
+
+<div class="panel">
+  <h2>得点履歴</h2>
+  <div id="history"></div>
+</div>
+
+<div class="panel">
+  <h2>ルール</h2>
+  <div class="info">
+    基本得点：1 ÷ カードの有効数字<br>
+    連鎖得点：(1 ÷ 有効数字) × n² × 10<br>
+    n：その場で重ねた順番<br><br>
+    場をリセットすると連鎖回数は0に戻ります。<br>
+    山札がなくなった後は場重ね・手札切り出しができます。<br>
+    手札が0枚になるとゲーム終了です。
+  </div>
+</div>
+
+<script>
+
+// ===================================
+// ゲームデータ
+// ===================================
+
+let deck = [];
+let hand = [];
+let fields = [];
+let currentFieldIndex = 0;
+let graveyard = [];
+
+let score = 0;
+let bestScore = Number(localStorage.getItem("kasaneBest") || 0);
+// ゲーム中の手札捨て回数
+let discardCount = 0;
+
+let selected = -1;
+let peekCard = null;
+let finished = true;
+
+// 現在操作している場
+function currentField() {
+  return fields[currentFieldIndex] || null;
+}
+
+// 現在の場の一番上のカード
+function currentTop() {
+  let f = currentField();
+
+  if (!f || f.cards.length === 0) return null;
+
+  return f.cards[f.cards.length - 1];
+}
+
+// 新しい場を作る
+function createField(card) {
+  fields.push({
+    cards: card ? [card] : [],
+    chainCount: 0,
+    doubleCount: 0,
+    score: 0
+  });
+
+  currentFieldIndex = fields.length - 1;
+}
+
+// ===================================
+// カード設定
+// ===================================
+
+const suits = ["♠", "♣", "♥", "♦"];
+
+function makeCard(suit, rank) {
+  return {
+    suit,
+    rank,
+    joker: false,
+    color: null,
+    effective: rank
+  };
+}
+
+function makeJoker(color) {
+  return {
+    suit: "★",
+    rank: 0,
+    joker: true,
+    color,
+    effective: 0
+  };
+}
+
+function cardName(c) {
+  if (!c) return "";
+
+  if (c.joker) {
+    return c.color === "red" ? "赤JOKER" : "黒JOKER";
+  }
+
+  let r =
+    c.rank === 1 ? "A" :
+    c.rank === 11 ? "J" :
+    c.rank === 12 ? "Q" :
+    c.rank === 13 ? "K" :
+    c.rank;
+
+  return c.suit + r;
+}
+
+function cardColor(c) {
+  if (c.joker) return c.color;
+
+  return ["♥", "♦"].includes(c.suit) ? "red" : "black";
+}
+
+// ===================================
+// シャッフル
+// ===================================
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    let j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+
+  return a;
+}
+
+// ===================================
+// 新しいゲーム
+// ===================================
+
+function newGame() {
+  deck = [];
+
+  suits.forEach(s => {
+    for (let i = 1; i <= 13; i++) {
+      deck.push(makeCard(s, i));
+    }
+  });
+
+  deck.push(makeJoker("red"));
+  deck.push(makeJoker("black"));
+
+  shuffle(deck);
+
+  hand = [];
+  fields = [];
+  currentFieldIndex = 0;
+  graveyard = [];
+
+  score = 0;
+  discardCount = 0;
+  selected = -1;
+  peekCard = null;
+  finished = false;
+
+  // 手札5枚
+  for (let i = 0; i < 5; i++) {
+    hand.push(deck.pop());
+  }
+
+  // 最初の場札
+  let first = deck.pop();
+
+  createField(first);
+
+  document.getElementById("history").innerHTML = "";
+
+  message("ゲーム開始！手札5枚、場札1枚です。");
+
+  render();
+}
+
+// ===================================
+// メッセージ
+// ===================================
+
+function message(t) {
+  document.getElementById("message").textContent = t;
+}
+
+// ===================================
+// カード表示
+// ===================================
+
+function createCardElement(c) {
+  let d = document.createElement("div");
+
+  let color = cardColor(c);
+
+  d.className = "card " + color;
+
+  if (c.joker) {
+    d.classList.add("joker");
+  }
+
+  let name = cardName(c);
+
+  d.innerHTML =
+    "<small>" + (c.joker ? "★" : "") + "</small>" +
+    "<span>" + name + "</span>" +
+    "<small>" + name + "</small>";
+
+  return d;
+}
+
+// ===================================
+// 表示更新
+// ===================================
+
+function render() {
+  document.getElementById("deckCount").textContent = deck.length;
+  document.getElementById("handCount").textContent = hand.length;
+
+document.getElementById("discardCount").textContent =
+  discardCount;
+
+  document.getElementById("score").textContent =
+    score.toFixed(4);
+
+  document.getElementById("bestScore").textContent =
+    bestScore.toFixed(4);
+
+  // 手札表示
+  let h = document.getElementById("hand");
+  h.innerHTML = "";
+
+  hand.forEach((c, i) => {
+    let d = createCardElement(c);
+
+    if (i === selected) {
+      d.classList.add("selected");
+    }
+
+    d.onclick = () => {
+      if (finished) return;
+
+      selected = selected === i ? -1 : i;
+      render();
+    };
+
+    h.appendChild(d);
+  });
+
+  // 場札表示
+  let f = document.getElementById("field");
+  f.innerHTML = "";
+
+  let current = currentField();
+  let cards = current ? current.cards : [];
+
+  cards.forEach(c => {
+    f.appendChild(createCardElement(c));
+  });
+
+  if (cards.length > 0) {
+    let top = cards[cards.length - 1];
+
+    document.getElementById("fieldInfo").textContent =
+      "場の枚数：" + cards.length +
+      "枚 ／ 最上段：" + cardName(top) +
+      " ／ 有効数字：" + top.effective;
+  } else {
+    document.getElementById("fieldInfo").textContent =
+      "場にカードがありません。";
+  }
+
+  document.getElementById("chainInfo").textContent =
+    "連鎖回数：" +
+    (current ? current.chainCount : 0) + "回";
+
+  // 先読み表示
+  document.getElementById("peekInfo").textContent =
+    peekCard ? cardName(peekCard) : "なし";
+
+  // ボタン制御
+  let empty = deck.length === 0;
+
+  document.getElementById("stackBtn").disabled =
+    finished ||
+    selected < 0 ||
+    !canStack(hand[selected]);
+
+  document.getElementById("doubleStackBtn").disabled =
+    finished ||
+    selected < 0 ||
+    !canDoubleStack(hand[selected]);
+
+  document.getElementById("drawBtn").disabled =
+    finished || empty;
+
+  document.getElementById("discardBtn").disabled =
+    finished || selected < 0 || empty;
+
+  document.getElementById("cutBtn").disabled =
+    finished || selected < 0;
+
+  document.getElementById("fieldDiscardBtn").disabled =
+    finished || !peekCard;
+
+  document.getElementById("finishBtn").disabled =
+    finished || !empty;
+
+  // 手札0枚なら自動終了
+  if (!finished && hand.length === 0) {
+    finishGame();
+  }
+}
+
+// ===================================
+// 場重ね可能判定
+// ===================================
+
+function canStack(c) {
+  let top = currentTop();
+
+  if (!c || !top) return false;
+
+  // ジョーカーの上にジョーカーは置けない
+  if (top.joker && c.joker) return false;
+
+  // ジョーカーを置く場合
+  if (c.joker) {
+    if (c.color === "red") {
+      return ["♥", "♦"].includes(top.suit);
+    }
+
+    if (c.color === "black") {
+      return ["♠", "♣"].includes(top.suit);
+    }
+
+    return false;
+  }
+
+  // 数字の条件
+  if (c.rank <= top.effective) return false;
+
+  // 通常カードの上
+  if (!top.joker) {
+    return c.suit === top.suit;
+  }
+
+  // ジョーカーの上
+  if (top.color === "red") {
+    return ["♥", "♦"].includes(c.suit);
+  }
+
+  if (top.color === "black") {
+    return ["♠", "♣"].includes(c.suit);
+  }
+
+  return false;
+}
+
+// ===================================
+// 二重重ね可能判定
+// ===================================
+
+function canDoubleStack(c) {
+  let top = currentTop();
+
+  if (!c || !top) return false;
+
+  if (top.joker || c.joker) return false;
+
+  // 数字が同じ
+  if (c.rank !== top.effective) return false;
+
+  // スートが異なる
+  if (c.suit === top.suit) return false;
+
+  return true;
+}
+
+// ===================================
+// ① 場重ね
+// ===================================
+
+function stackCard() {
+  if (finished || selected < 0) return;
+
+  let f = currentField();
+  let c = hand[selected];
+
+  if (!canStack(c)) return;
+
+  let top = currentTop();
+
+  hand.splice(selected, 1);
+
+  let newValue;
+
+  if (c.joker) {
+    newValue = top.effective + 1;
+
+    // 前のカードのスートを引き継ぐ
+    c.suit = top.suit;
+  } else {
+    newValue = c.rank;
+  }
+
+  c.effective = newValue;
+
+  f.cards.push(c);
+
+  // 連鎖回数
+  f.chainCount++;
+
+  // 二重重ねによる倍率
+  let multiplier = Math.pow(2, f.doubleCount);
+
+  // 得点計算
+  let points =
+    multiplier *
+    (1 / newValue) *
+    Math.pow(f.chainCount, 2) *
+    10;
+
+  f.score += points;
+  score += points;
+
+  addHistory(
+    "場重ね：" + cardName(c) +
+    " ／ " + f.chainCount + "回目" +
+    " ／ 得点：" + points.toFixed(4) + "点"
+  );
+
+  selected = -1;
+
+  // 山札があれば1枚補充
+if (deck.length > 0) {
+  hand.push(deck.pop());
+  peekCard = null;
+
+  message(
+    cardName(c) + "を重ねました！ +" +
+    points.toFixed(4) +
+    "点。手札を1枚補充しました。"
+  );
+} else {
+  message(
+    cardName(c) + "を重ねました！ +" +
+    points.toFixed(4) +
+    "点。山札がないため補充はありません。"
+  );
+}
+
+  render();
+}
+
+// ===================================
+// ③ 二重重ね
+// ===================================
+
+function doubleStackCard() {
+  if (finished || selected < 0) return;
+
+  let f = currentField();
+  let c = hand[selected];
+
+  if (!canDoubleStack(c)) return;
+
+  hand.splice(selected, 1);
+
+  // 連鎖回数
+  f.chainCount++;
+
+  c.effective = c.rank;
+
+  f.cards.push(c);
+
+  // 二重重ねの倍率
+  let multiplier = Math.pow(2, f.doubleCount);
+
+  // 二重重ねはマイナス得点
+  let points =
+    -multiplier *
+    (1 / c.effective) *
+    Math.pow(f.chainCount, 2) *
+    10;
+
+  f.score += points;
+  score += points;
+
+  // 次回倍率を2倍にする
+  f.doubleCount++;
+
+  addHistory(
+    "二重重ね：" + cardName(c) +
+    " ／ " + f.chainCount + "回目" +
+    " ／ 得点：" + points.toFixed(4) + "点" +
+    " ／ 次回倍率：" +
+    Math.pow(2, f.doubleCount) + "倍"
+  );
+
+  selected = -1;
+
+  if (deck.length > 0) {
+  hand.push(deck.pop());
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "で二重重ね！ " +
+    points.toFixed(4) +
+    "点。次回倍率は" +
+    Math.pow(2, f.doubleCount) +
+    "倍です。"
+  );
+} else {
+  message(
+    cardName(c) +
+    "で二重重ね！ " +
+    points.toFixed(4) +
+    "点。山札はありません。"
+  );
+}
+
+  render();
+}
+
+// ===================================
+// ② 場引き
+// ===================================
+
+function drawField() {
+  if (finished || deck.length === 0) return;
+
+  let oldField = currentField();
+
+  // 前の場を墓地へ
+  if (oldField) {
+    graveyard.push(...oldField.cards);
+  }
+
+  let c = deck.pop();
+
+  c.effective = c.joker ? 0 : c.rank;
+
+  // 新しい場を作成
+  createField(c);
+
+  selected = -1;
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "を新しい場札にしました。連鎖回数をリセットしました。"
+  );
+
+  render();
+}
+
+
+// ===================================
+// ④ 手札捨て＋先読み＋累積減点
+// ===================================
+
+function discardCard() {
+  if (finished || selected < 0 || deck.length === 0) return;
+
+  let c = hand.splice(selected, 1)[0];
+
+  graveyard.push(c);
+
+  // 手札捨て回数を累積
+  discardCount++;
+
+  // n(n+1)/2 で減点を計算
+  let penalty =
+    discardCount * (discardCount + 1) / 2;
+
+  // 合計得点から減点
+  score -= penalty;
+
+  // 山札から1枚引く
+  let newCard = deck.pop();
+
+  hand.push(newCard);
+
+  selected = -1;
+
+  // 次の山札を先読み
+  peekCard = deck.length > 0
+    ? deck[deck.length - 1]
+    : null;
+
+  // 得点履歴
+  addHistory(
+    "手札捨て：" + cardName(c) +
+    " ／ " + discardCount + "回目" +
+    " ／ 減点：-" + penalty.toFixed(4) + "点"
+  );
+
+  if (peekCard) {
+    message(
+      cardName(c) + "を捨てました。" +
+      cardName(newCard) + "を引きました。" +
+      " 手札捨て" + discardCount + "回目、" +
+      penalty + "点減点です。"
+    );
+  } else {
+    message(
+      cardName(c) + "を捨てました。" +
+      cardName(newCard) + "を引きました。" +
+      " 手札捨て" + discardCount + "回目、" +
+      penalty + "点減点です。" +
+      " 山札は残り0枚です。"
+    );
+  }
+
+  render();
+}
+
+
+// ===================================
+// ⑤ 手札切り出し
+// ===================================
+
+function cutCard() {
+  if (finished || selected < 0) return;
+
+  let c = hand.splice(selected, 1)[0];
+
+  let oldField = currentField();
+
+  // 前の場を墓地へ
+  if (oldField) {
+    graveyard.push(...oldField.cards);
+  }
+
+  // 新しい場札として使用
+  c.effective = c.joker ? 0 : c.rank;
+
+  createField(c);
+
+  selected = -1;
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "を新しい場札にしました。手札補充はありません。"
+  );
+
+  render();
+}
+
+// ===================================
+// ⑥ 場札捨て
+// ===================================
+
+function discardPeek() {
+  if (finished || !peekCard || deck.length === 0) return;
+
+  // 先読みしたカードを山札から取り出す
+  let c = deck.pop();
+
+  graveyard.push(c);
+
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "を先読みして捨てました。追加の先読みはありません。"
+  );
+
+  render();
+}
+
+// ===================================
+// 得点履歴
+// ===================================
+
+function addHistory(t) {
+  let d = document.createElement("div");
+
+  d.textContent = t;
+  d.className = "history-item";
+
+  let hist = document.getElementById("history");
+
+  hist.appendChild(d);
+  hist.scrollTop = hist.scrollHeight;
+}
+
+// ===================================
+// ゲーム終了
+// ===================================
+
+function finishGame() {
+  if (finished) return;
+
+  finished = true;
+  selected = -1;
+  peekCard = null;
+
+  let recordMessage = "";
+
+  // 最高得点更新
+  if (score > bestScore) {
+    bestScore = score;
+
+    localStorage.setItem(
+      "kasaneBest",
+      bestScore.toString()
+    );
+
+    recordMessage = " 新記録達成！！";
+
+    addHistory(
+      "★ 新記録！最高得点：" +
+      bestScore.toFixed(4) + "点"
+    );
+  }
+
+  message(
+    "ゲーム終了！ 最終得点：" +
+    score.toFixed(4) +
+    "点。" +
+    recordMessage
+  );
+
+  render();
+}
+
+// ===================================
+// 起動時
+// ===================================
+
+document.getElementById("bestScore").textContent =
+  bestScore.toFixed(4);
+
+render();
+
+</script>
+
+</body>
+</html>
+
