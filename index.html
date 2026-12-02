@@ -159,7 +159,7 @@ button.action {
 <body>
 
 <h1>♠ 重ねてトランプ ♥</h1>
-<p class="info">カードを重ねて連鎖をつなぎ、最高得点を目指そう！</p>
+<p class="info">カードを重ねて連鎖をつなぎ、最高得点を目指しよう！</p>
 
 <div class="panel">
   <div>山札：<span id="deckCount">0</span>枚</div>
@@ -242,7 +242,8 @@ button.action {
   <div class="info">
     基本得点：1 ÷ カードの有効数字<br>
     連鎖得点：(1 ÷ 有効数字) × n² × 10<br>
-    n：その場で重ねた順番<br><br>
+    n：その場で重ねた順番<br>
+    二重重ね：n回目に二重重ねで出したカードは得点がマイナスn倍<br><br>
     場をリセットすると連鎖回数は0に戻ります。<br>
     山札がなくなった後は場重ね・手札切り出しができます。<br>
     手札が0枚になるとゲーム終了です。
@@ -669,17 +670,19 @@ function doubleStackCard() {
 
   if (!canDoubleStack(c)) return;
 
-  let top = currentTop(); // 修正: top を定義
+  let top = currentTop();
 
   hand.splice(selected, 1);
 
   f.chainCount++;
+  f.doubleCount++; // 二重重ねの回数をインクリメント
 
   c.effective = top.effective;
 
   f.cards.push(c);
 
-  let multiplier = Math.pow(2, f.doubleCount);
+  // n回目に二重重ねした場合はマイナスn倍にするため、doubleCount をそのまま倍率としてマイナスをかける
+  let multiplier = f.doubleCount;
 
   let points =
     -multiplier *
@@ -690,15 +693,13 @@ function doubleStackCard() {
   f.score += points;
   score += points;
 
-  f.doubleCount++;
   f.lastPoints = points;
 
   addHistory(
     "二重重ね：" + cardName(c) +
     " ／ " + f.chainCount + "回目" +
-    " ／ 得点：" + points.toFixed(4) + "点" +
-    " ／ 次回倍率：" +
-    Math.pow(2, f.doubleCount) + "倍"
+    " ／ " + f.doubleCount + "回目の二重重ね(-" + f.doubleCount + "倍)" +
+    " ／ 得点：" + points.toFixed(4) + "点"
   );
 
   selected = -1;
@@ -709,16 +710,14 @@ function doubleStackCard() {
 
     message(
       cardName(c) +
-      "で二重重ね！ " +
+      "で二重重ね（" + f.doubleCount + "回目）！ " +
       points.toFixed(4) +
-      "点。次回倍率は" +
-      Math.pow(2, f.doubleCount) +
-      "倍です。"
+      "点。"
     );
   } else {
     message(
       cardName(c) +
-      "で二重重ね！ " +
+      "で二重重ね（" + f.doubleCount + "回目）！ " +
       points.toFixed(4) +
       "点。山札はありません。"
     );
@@ -896,6 +895,8 @@ function addHistory(t) {
 // ===================================
 // ゲーム終了
 // ===================================
+
+function finishGroup() {} // 互換用ダミー
 
 function finishGame() {
   if (finished) return;
