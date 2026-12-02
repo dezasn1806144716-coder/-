@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -291,7 +290,8 @@ function createField(card) {
     cards: card ? [card] : [],
     chainCount: 0,
     doubleCount: 0,
-    score: 0
+    score: 0,
+    lastPoints: 0 // 前回場に重ねて獲得した点数を保持するプロパティを追加
   });
 
   currentFieldIndex = fields.length - 1;
@@ -556,6 +556,461 @@ function canStack(c) {
   let top = currentTop();
 
   if (!c || !top) return false;
+
+  // ジョーカーの上にジョーカーは置けない
+  if (top.joker && c.joker) return false;
+
+  // ジョーカーを置く場合
+  if (c.joker) {
+    if (c.color === "red") {
+      return ["♥", "♦"].includes(top.suit);
+    }
+
+    if (c.color === "black") {
+      return ["♠", "♣"].includes(top.suit);
+    }
+
+    return false;
+  }
+
+  // 数字の条件
+  if (c.rank <= top.effective) return false;
+
+  // 通常カードの上
+  if (!top.joker) {
+    return c.suit === top.suit;
+  }
+
+  // ジョーカーの上
+  if (top.color === "red") {
+    return ["♥", "♦"].includes(c.suit);
+  }
+
+  if (top.color === "black") {
+    return ["♠", "♣"].includes(c.suit);
+  }
+
+  return false;
+}
+
+// ===================================
+// 二重重ね可能判定
+// ===================================
+
+function canDoubleStack(c) {
+  let top = currentTop();
+
+  if (!c || !top) return false;
+
+  if (top.joker || c.joker) return false;
+
+  // 数字が同じ
+  if (c.rank !== top.effective) return false;
+
+  // スートが異なる
+  if (c.suit === top.suit) return false;
+
+  return true;
+}
+
+// ===================================
+// ① 場重ね
+// ===================================
+
+function stackCard() {
+  if (finished || selected < 0) return;
+
+  let f = currentField();
+  let c = hand[selected];
+
+  if (!canStack(c)) return;
+
+  let top = currentTop();
+
+  hand.splice(selected, 1);
+
+  let newValue;
+
+  if (c.joker) {
+    newValue = top.effective + 1;
+
+    // 前のカードのスートを引き継ぐ
+    c.suit = top.suit;
+  } else {
+    newValue = c.rank;
+  }
+
+  c.effective = newValue;
+
+  f.cards.push(c);
+
+  // 連鎖回数
+  f.chainCount++;
+
+  // 二重重ねによる倍率
+  let multiplier = Math.pow(2, f.doubleCount);
+
+  // 得点計算
+  let points =
+    multiplier *
+    (1 / newValue) *
+    Math.pow(f.chainCount, 2) *
+    10;
+
+  f.score += points;
+  score += points;
+
+  // 今回の獲得点数を保存（手札捨て時の減点用）
+  f.lastPoints = points;
+
+  addHistory(
+    "場重ね：" + cardName(c) +
+    " ／ " + f.chainCount + "回目" +
+    " ／ 得点：" + points.toFixed(4) + "点"
+  );
+
+  selected = -1;
+
+  // 山札があれば1枚補充
+if (deck.length > 0) {
+  hand.push(deck.pop());
+  peekCard = null;
+
+  message(
+    cardName(c) + "を重ねました！ +" +
+    points.toFixed(4) +
+    "点。手札を1枚補充しました。"
+  );
+} else {
+  message(
+    cardName(c) + "を重ねました！ +" +
+    points.toFixed(4) +
+    "点。山札がないため補充はありません。"
+  );
+}
+
+  render();
+}
+
+// ===================================
+// ③ 二重重ね
+// ===================================
+
+function doubleStackCard() {
+  if (finished || selected < 0) return;
+
+  let f = currentField();
+  let c = hand[selected];
+
+  if (!canDoubleStack(c)) return;
+
+  hand.splice(selected, 1);
+
+  // 連鎖回数
+f.chainCount++;
+
+// 場の一番上の有効数字を引き継ぐか、自身のランクを設定する
+c.effective = top.effective;
+
+f.cards.push(c);
+
+
+  // 二重重ねの倍率
+  let multiplier = Math.pow(2, f.doubleCount);
+
+  // 二重重ねはマイナス得点
+  let points =
+    -multiplier *
+    (1 / c.effective) *
+    Math.pow(f.chainCount, 2) *
+    10;
+
+  f.score += points;
+  score += points;
+
+  // 次回倍率を2倍にする
+  f.doubleCount++;
+
+  // 今回の獲得点数を保存（手札捨て時の減点用：マイナスの値になる）
+  f.lastPoints = points;
+
+  addHistory(
+    "二重重ね：" + cardName(c) +
+    " ／ " + f.chainCount + "回目" +
+    " ／ 得点：" + points.toFixed(4) + "点" +
+    " ／ 次回倍率：" +
+    Math.pow(2, f.doubleCount) + "倍"
+  );
+
+  selected = -1;
+
+  if (deck.length > 0) {
+  hand.push(deck.pop());
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "で二重重ね！ " +
+    points.toFixed(4) +
+    "点。次回倍率は" +
+    Math.pow(2, f.doubleCount) +
+    "倍です。"
+  );
+} else {
+  message(
+    cardName(c) +
+    "で二重重ね！ " +
+    points.toFixed(4) +
+    "点。山札はありません。"
+  );
+}
+
+  render();
+}
+
+// ===================================
+// ② 場引き
+// ===================================
+
+function drawField() {
+  if (finished || deck.length === 0) return;
+
+  let oldField = currentField();
+
+  // 前の場を墓地へ
+  if (oldField) {
+    graveyard.push(...oldField.cards);
+  }
+
+  let c = deck.pop();
+
+  c.effective = c.joker ? 0 : c.rank;
+
+  // 新しい場を作成
+  createField(c);
+
+  selected = -1;
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "を新しい場札にしました。連鎖回数をリセットしました。"
+  );
+
+  render();
+}
+
+
+// ===================================
+// ④ 手札捨て＋先読み＋累積減点
+// ===================================
+
+function discardCard() {
+  if (finished || selected < 0 || deck.length === 0) return;
+
+  let f = currentField();
+
+  // 新たに場を作ってまだ1枚も重ねていない場合（chainCount === 0）は減点なし
+  let penalty = 0;
+  if (f && f.chainCount > 0) {
+    // 2重重ねでマイナスの点数を得た場合は、マイナスを取った値（絶対値）を減点とする
+    penalty = Math.abs(f.lastPoints);
+  }
+
+  let c = hand.splice(selected, 1)[0];
+
+  graveyard.push(c);
+
+  // 手札捨て回数を累積
+  discardCount++;
+
+  // 減点を合計得点と現在の場の得点に反映
+  score -= penalty;
+  if (f) {
+    f.score -= penalty;
+  }
+
+  // 山札から1枚引く
+  let newCard = deck.pop();
+
+  hand.push(newCard);
+
+  selected = -1;
+
+  // 次の山札を先読み
+  peekCard = deck.length > 0
+    ? deck[deck.length - 1]
+    : null;
+
+  // 得点履歴
+  if (penalty > 0) {
+    addHistory(
+      "手札捨て：" + cardName(c) +
+      " ／ " + discardCount + "回目" +
+      " ／ 減点：-" + penalty.toFixed(4) + "点"
+    );
+  } else {
+    addHistory(
+      "手札捨て：" + cardName(c) +
+      " ／ " + discardCount + "回目" +
+      " ／ 減点：0.0000点 (まだ重ねていません)"
+    );
+  }
+
+  if (peekCard) {
+    message(
+      cardName(c) + "を捨てました。" +
+      cardName(newCard) + "を引きました。" +
+      " 手札捨て" + discardCount + "回目、" +
+      penalty.toFixed(4) + "点減点です。"
+    );
+  } else {
+    message(
+      cardName(c) + "を捨てました。" +
+      cardName(newCard) + "を引きました。" +
+      " 手札捨て" + discardCount + "回目、" +
+      penalty.toFixed(4) + "点減点です。" +
+      " 山札は残り0枚です。"
+    );
+  }
+
+  render();
+}
+
+
+// ===================================
+// ⑤ 手札切り出し
+// ===================================
+
+function cutCard() {
+  if (finished || selected < 0) return;
+
+  let c = hand.splice(selected, 1)[0];
+
+  let oldField = currentField();
+
+  // 前の場を墓地->墓地へ
+  if (oldField) {
+    graveyard.push(...oldField.cards);
+  }
+
+  // 新しい場札として使用
+  c.effective = c.joker ? 0 : c.rank;
+
+  createField(c);
+
+  selected = -1;
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "を新しい場札にしました。手札補充はありません。"
+  );
+
+  render();
+}
+
+// ===================================
+// ⑥ 場札捨て
+// ===================================
+
+function discardPeek() {
+  if (finished || !peekCard || deck.length === 0) return;
+
+  // 先読みしたカードを山札から取り出す
+  let c = deck.pop();
+
+  graveyard.push(c);
+
+  peekCard = null;
+
+  message(
+    cardName(c) +
+    "を先読みして捨てました。追加の先読みはありません。"
+  );
+
+  render();
+}
+
+// ===================================
+// 得点履歴
+// ===================================
+
+function addHistory(t) {
+  let d = document.createElement("div");
+
+  d.textContent = t;
+  d.className = "history-item";
+
+  let hist = document.getElementById("history");
+
+  hist.appendChild(d);
+  hist.scrollTop = hist.scrollHeight;
+}
+
+// ===================================
+// ゲーム終了
+// ===================================
+
+function finishGame() {
+  if (finished) return;
+
+  finished = true;
+  selected = -1;
+  peekCard = null;
+
+  let recordMessage = "";
+
+  // 最高得点更新
+  if (score > bestScore) {
+    bestScore = score;
+
+    localStorage.setItem(
+      "kasaneBest",
+      bestScore.toString()
+    );
+
+    recordMessage = " 新記録達成！！";
+
+    addHistory(
+      "★ 新記録！最高得点：" +
+      bestScore.toFixed(4) + "点"
+    );
+  }
+
+  message(
+    "ゲーム終了！ 最終得点：" +
+    score.toFixed(4) +
+    "点。" +
+    recordMessage
+  );
+
+  render();
+}
+
+// ===================================
+// 起動時
+// ===================================
+
+document.getElementById("bestScore").textContent =
+  bestScore.toFixed(4);
+
+render();
+
+// 全画面表示
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+</script>
+
+</body>
+</html>
+false;
 
   // ジョーカーの上にジョーカーは置けない
   if (top.joker && c.joker) return false;
