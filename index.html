@@ -170,13 +170,15 @@ button.action {
 <p class="info">カードを重ねて連鎖をつなぎ、最高得点を目指そう！</p>
 
 <div class="panel">
-  <div>山札：<span 
-<div>
-  手札捨て回数：
-  <span id="discardCount">0</span>回
-</div>
-id="deckCount">0</span>枚</div>
+  <div>山札：<span id="deckCount">0</span>枚</div>
+
+  <div>
+    手札捨て回数：
+    <span id="discardCount">0</span>回
+  </div>
+
   <div>手札：<span id="handCount">0</span>枚</div>
+
   <div class="score">
     合計得点：<span id="score">0.0000</span>
   </div>
@@ -447,18 +449,18 @@ function createCardElement(c) {
 // ===================================
 
 function render() {
-  <div>山札：<span id="deckCount">0</span>枚</div>
 
-<div>
-  手札捨て回数：
-  <span id="discardCount">0</span>回
-</div>
+  // 山札の枚数
+  document.getElementById("deckCount").textContent =
+    deck.length;
 
-<div>手札：<span id="handCount">0</span>枚</div>
-  document.getElementById("handCount").textContent = hand.length;
+  // 手札の枚数
+  document.getElementById("handCount").textContent =
+    hand.length;
 
-document.getElementById("discardCount").textContent =
-  discardCount;
+  // 手札捨て回数
+  document.getElementById("discardCount").textContent =
+    discardCount;
 
   document.getElementById("score").textContent =
     score.toFixed(4);
