@@ -13,7 +13,6 @@ body {
   text-align: center;
   margin: 0;
   padding: 18px;
-  min-width: 900px;
   min-height: 100vh;
   box-sizing: border-box;
 }
@@ -162,7 +161,8 @@ button.action {
 <p class="info">カードを重ねて連鎖をつなぎ、最高得点を目指しよう！</p>
 
 <div class="panel">
-  <div>山札：<span id="deckCount">0</span>枚</div>
+  <div id="deckDisplay"></div>
+<div id="graveDisplay"></div>
 
   <div>
     手札捨て回数：
@@ -178,8 +178,9 @@ button.action {
     最高得点：<span id="bestScore">0.0000</span>
   </div>
   <div id="message">新しいゲームを開始してください。</div>
-  <button onclick="newGame()">新しいゲーム</button>
-  <button onclick="toggleFullscreen()">全画面表示</button>
+<button onclick="newGame()">新しいゲーム</button>
+<button onclick="showRules()">ルール</button>
+<button onclick="toggleFullscreen()">全画面表示</button>
 </div>
 
 <div class="panel">
@@ -219,8 +220,8 @@ button.action {
   </button>
 
   <button class="action" id="fieldDiscardBtn" onclick="discardPeek()">
-    ⑥ 場札捨て
-  </button>
+  ⑥ 山捨て
+</button>
 
   <div class="info" style="margin-top:12px">
     先読みしたカード：
@@ -237,19 +238,6 @@ button.action {
   <div id="history"></div>
 </div>
 
-<div class="panel">
-  <h2>ルール</h2>
-  <div class="info">
-    基本得点：1 ÷ カードの有効数字<br>
-    連鎖得点：(1 ÷ 有効数字) × n² × 10<br>
-    n：その場で重ねた順番<br>
-    二重重ね：n回目に二重重ねで出したカードは得点がマイナスn倍<br><br>
-    場をリセットすると連鎖回数は0に戻ります。<br>
-    山札がなくなった後は場重ね・手札切り出しができます。<br>
-    手札が0枚になるとゲーム終了です。
-  </div>
-</div>
-
 <script>
 
 // ===================================
@@ -263,7 +251,17 @@ let currentFieldIndex = 0;
 let graveyard = [];
 
 let score = 0;
-let bestScore = Number(localStorage.getItem("kasaneBest") || 0);
+let bestScore = 0;
+
+try {
+  const savedScore = Number(localStorage.getItem("kasaneBest"));
+
+  if (Number.isFinite(savedScore) && savedScore > 0) {
+    bestScore = savedScore;
+  }
+} catch (error) {
+  bestScore = 0;
+}
 let discardCount = 0;
 
 let selected = -1;
@@ -388,17 +386,46 @@ function newGame() {
   peekCard = null;
   finished = false;
 
-  for (let i = 0; i < 5; i++) {
-    hand.push(deck.pop());
+  // 54枚を1枚ずつ50%の確率で振り分け
+let allCards = [...deck];
+
+deck = [];
+graveyard = [];
+
+allCards.forEach(c => {
+  if (Math.random() < 0.5) {
+    deck.push(c);
+  } else {
+    graveyard.push(c);
   }
+});
 
+// 山札をシャッフル
+shuffle(deck);
+
+// 初期配布用に最低6枚を確保
+while (deck.length < 6 && graveyard.length > 0) {
+  deck.push(graveyard.pop());
+}
+
+// 山札を再シャッフル
+shuffle(deck);
+
+// 手札を最大5枚まで配る
+for (let i = 0; i < 5 && deck.length > 0; i++) {
+  hand.push(deck.pop());
+}
+
+// 最初の場札を1枚引く
+if (deck.length > 0) {
   let first = deck.pop();
-
   createField(first);
-
+} else {
+  createField(null);
+}
   document.getElementById("history").innerHTML = "";
 
-  message("ゲーム開始！手札5枚、場札1枚です。");
+  message("ゲーム開始！");
 
   render();
 }
@@ -441,7 +468,11 @@ function createCardElement(c) {
 // ===================================
 
 function render() {
-  document.getElementById("deckCount").textContent = deck.length;
+  document.getElementById("deckDisplay").textContent =
+  deck.length === 0 ? "山札：残り0枚" : "";
+
+document.getElementById("graveDisplay").textContent =
+  graveyard.length === 0 ? "墓地：残り0枚" : "";
   document.getElementById("handCount").textContent = hand.length;
   document.getElementById("discardCount").textContent = discardCount;
 
@@ -522,7 +553,7 @@ function render() {
     finished || !peekCard;
 
   document.getElementById("finishBtn").disabled =
-    finished || !empty;
+  finished;
 
   if (!finished && hand.length === 0) {
     finishGame();
@@ -626,6 +657,13 @@ function stackCard() {
     Math.pow(f.chainCount, 2) *
     10;
 
+  // ボーナス判定
+  let bonus = Math.random() < (2 / (5 * f.chainCount));
+
+  if (bonus) {
+    points *= 5;
+  }
+
   f.score += points;
   score += points;
   f.lastPoints = points;
@@ -633,27 +671,29 @@ function stackCard() {
   addHistory(
     "場重ね：" + cardName(c) +
     " ／ " + f.chainCount + "回目" +
+    (bonus ? " ／ ★ボーナス発動！5倍！" : "") +
     " ／ 得点：" + points.toFixed(4) + "点"
   );
 
   selected = -1;
 
+  let refillMessage = "";
+
   if (deck.length > 0) {
     hand.push(deck.pop());
     peekCard = null;
 
-    message(
-      cardName(c) + "を重ねました！ +" +
-      points.toFixed(4) +
-      "点。手札を1枚補充しました。"
-    );
+    refillMessage = "手札を1枚補充しました。";
   } else {
-    message(
-      cardName(c) + "を重ねました！ +" +
-      points.toFixed(4) +
-      "点。山札がないため補充はありません。"
-    );
+    refillMessage = "山札がないため補充はありません。";
   }
+
+  message(
+    cardName(c) + "を重ねました！ " +
+    (bonus ? "★ボーナス発動！ " : "") +
+    "+" + points.toFixed(4) +
+    "点。" + refillMessage
+  );
 
   render();
 }
@@ -675,20 +715,28 @@ function doubleStackCard() {
   hand.splice(selected, 1);
 
   f.chainCount++;
-  f.doubleCount++; // 二重重ねの回数をインクリメント
+  f.doubleCount++;
 
   c.effective = top.effective;
 
   f.cards.push(c);
 
-  // n回目に二重重ねした場合はマイナスn倍にするため、doubleCount をそのまま倍率としてマイナスをかける
-  let multiplier = f.doubleCount;
+  // n回目の二重重ねの減点倍率
+  let multiplier = (f.doubleCount + 1) / 2;
 
   let points =
     -multiplier *
     (1 / c.effective) *
     Math.pow(f.chainCount, 2) *
     10;
+
+  // ボーナス判定
+  let bonus = Math.random() < (2 / (5 * f.chainCount));
+
+  if (bonus) {
+    // マイナス得点を1/5にする
+    points /= 5;
+  }
 
   f.score += points;
   score += points;
@@ -698,30 +746,32 @@ function doubleStackCard() {
   addHistory(
     "二重重ね：" + cardName(c) +
     " ／ " + f.chainCount + "回目" +
-    " ／ " + f.doubleCount + "回目の二重重ね(-" + f.doubleCount + "倍)" +
+    " ／ 二重重ね" + f.doubleCount + "回目" +
+    "（-" + multiplier + "倍）" +
+    (bonus ? " ／ ★ボーナス発動！減点1/5！" : "") +
     " ／ 得点：" + points.toFixed(4) + "点"
   );
 
   selected = -1;
 
+  let refillMessage = "";
+
   if (deck.length > 0) {
     hand.push(deck.pop());
     peekCard = null;
 
-    message(
-      cardName(c) +
-      "で二重重ね（" + f.doubleCount + "回目）！ " +
-      points.toFixed(4) +
-      "点。"
-    );
+    refillMessage = "手札を1枚補充しました。";
   } else {
-    message(
-      cardName(c) +
-      "で二重重ね（" + f.doubleCount + "回目）！ " +
-      points.toFixed(4) +
-      "点。山札はありません。"
-    );
+    refillMessage = "山札はありません。";
   }
+
+  message(
+    cardName(c) +
+    "で二重重ね（" + f.doubleCount + "回目）！ " +
+    (bonus ? "★ボーナス発動！減点1/5！ " : "") +
+    points.toFixed(4) + "点。" +
+    refillMessage
+  );
 
   render();
 }
@@ -860,9 +910,11 @@ function cutCard() {
 // ===================================
 
 function discardPeek() {
-  if (finished || !peekCard || deck.length === 0) return;
+  if (finished || !peekCard) return;
 
   let c = deck.pop();
+
+  if (!c) return;
 
   graveyard.push(c);
 
@@ -910,10 +962,14 @@ function finishGame() {
   if (score > bestScore) {
     bestScore = score;
 
-    localStorage.setItem(
-      "kasaneBest",
-      bestScore.toString()
-    );
+    try {
+  localStorage.setItem(
+    "kasaneBest",
+    bestScore.toString()
+  );
+} catch (error) {
+  console.warn("最高得点を保存できませんでした。");
+}
 
     recordMessage = " 新記録達成！！";
 
@@ -937,13 +993,15 @@ function finishGame() {
 // 全画面表示
 // ===================================
 
-function toggleFullscreen() {
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen();
-  } else {
-    if (document.exitFullscreen) {
-      document.exitFullscreen();
+async function toggleFullscreen() {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
     }
+  } catch (error) {
+    message("全画面表示に切り替えられませんでした。");
   }
 }
 
@@ -956,7 +1014,97 @@ document.getElementById("bestScore").textContent =
 
 render();
 
+// ===================================
+// ルール表示
+// ===================================
+
+function showRules() {
+  document.getElementById("rulesModal").style.display = "block";
+}
+
+function hideRules() {
+  document.getElementById("rulesModal").style.display = "none";
+}
+
+
+function resetBestScore() {
+  if (!confirm("最高得点の記録を削除しますか？")) {
+    return;
+  }
+
+  try {
+    localStorage.removeItem("kasaneBest");
+  } catch (error) {
+    message("最高得点の記録を削除できませんでした。");
+    return;
+  }
+
+  bestScore = 0;
+
+  render();
+
+  message("最高得点の記録を削除しました。");
+}
 </script>
 
+<div id="rulesModal" style="
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,0.8);
+  z-index:1000;
+  overflow-y:auto;
+  padding:30px;
+  box-sizing:border-box;
+">
+
+  <div style="
+    background:#293746;
+    max-width:750px;
+    margin:auto;
+    padding:25px;
+    border-radius:12px;
+    text-align:left;
+    line-height:1.9;
+  ">
+
+    <h2 style="color:#f5d77a;text-align:center">
+      ゲームルール
+    </h2>
+
+    <h3>基本ルール</h3>
+    ・カードを重ねて連鎖をつなぎ、得点を獲得します。<br>
+    ・手札が0枚になるとゲーム終了です。<br>
+    ・山札が0枚になると、補充ができなくなります。<br>
+
+    <h3>山札と墓地</h3>
+    ・ゲーム開始時、54枚を1枚ずつ50%の確率で山札と墓地に振り分けます。<br>
+    ・山札と墓地の枚数は、0枚になった場合のみ表示されます。<br>
+
+    <h3>得点計算</h3>
+    ・基本得点：1 ÷ カードの有効数字<br>
+    ・連鎖得点：(1 ÷ 有効数字) × n² × 10<br>
+    ・n：その場で重ねた順番<br>
+    <h3>二重重ね</h3>
+    ・n回目の二重重ねは、基本得点に -(n+1)/2 を掛けます。<br>
+
+    <h3>ボーナス</h3>
+    ・n回目にカードを重ねるとき、2/(5n)の確率で発動します。<br>
+    ・通常の場重ねでは獲得得点が5倍になります。<br>
+    ・二重重ねではマイナス得点が1/5になります。<br>
+    ・手札捨てには影響しません。<br>
+
+    <h3>その他の行動</h3>
+    ・場引き：新しい場札に変更します。<br>
+    ・手札捨て：手札を捨てて山札から補充します。<br>
+    ・手札切り出し：手札から新しい場札を作ります。<br>
+    ・山捨て：先読みした山札のカードを捨てます。<br>
+
+    <div style="text-align:center;margin-top:20px">
+      <button onclick="hideRules()">閉じる</button>
+    </div>
+
+  </div>
+</div>
 </body>
 </html>
